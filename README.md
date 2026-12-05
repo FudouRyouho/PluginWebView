@@ -18,7 +18,9 @@ All of these widgets are downloaded from the internet, I will credit their autho
 ![pic1](./demo/pic1.png)
 
 ## Download
-- Download Example Skins package in [Releases page](https://github.com/khanhas/PluginWebView/releases) to install skins + plugin.
+- Download `PluginWebView_<version>_rm<Rainmeter>_x64_x86.zip` from the [latest release](https://github.com/FudouRyouho/PluginWebView/releases/latest) of this fork and copy `x64/WebView.dll` (or `x86/WebView.dll` for 32-bit Rainmeter) to `%APPDATA%\Rainmeter\Plugins`. The file name carries the Rainmeter version the DLL was built against. The plugin reads Rainmeter's internal classes, so use the build that matches your Rainmeter, or build it yourself (see [Development](#development)).
+- Check the files against `SHA256SUMS.txt` from the same release. The DLLs are not code-signed.
+- The Example Skins package in the original project's [v0.1.0 release](https://github.com/khanhas/PluginWebView/releases/tag/v0.1.0) installs the example skins together with the original plugin DLL, which crashes in the situations described in the [issues](https://github.com/FudouRyouho/PluginWebView/issues/2). Install it for the skins, then replace its `WebView.dll` with the one from this fork's release.
 - In first plugin load, it will prompt you to download and install WebView2 runtime if your Windows hasn't had it already. Click OK will open download link directly.
 
 ## Documentation
