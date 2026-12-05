@@ -1,3 +1,5 @@
+> **Maintained fork.** This is a continuation of [khanhas/PluginWebView](https://github.com/khanhas/PluginWebView) by khanhas, which has had no commits since December 2021. The plugin and its design are the original author's work; this fork keeps the GPL-3.0 license and the original copyright. Bug reports and questions about this fork go to its [issues](https://github.com/FudouRyouho/PluginWebView/issues).
+
 # PluginWebView
 Plugin to take advantage of [Microsoft Edge WebView2](https://docs.microsoft.com/en-us/microsoft-edge/webview2/) to display web content on a skin.
 - WebView window is attached into skin window so all skin configuration is respected (position, Z index, transparency,...)
@@ -65,13 +67,19 @@ MeterObject returned from a `Rainmeter.GetMeter` call has these following method
 
 
 ## Development
-1. Clone Rainmeter repo and PluginWebView repo
+1. Clone the Rainmeter repo at the release this plugin is verified against, and this repo
 ```bash
-git clone https://github.com/rainmeter/rainmeter
-git clone https://github.com/khanhas/PluginWebView
+git clone --branch v4.5.28.3936 https://github.com/rainmeter/rainmeter
+git clone https://github.com/FudouRyouho/PluginWebView
 ```
 2. Open Rainmeter solution in Visual Studio
 3. Add PluginWebView project into Rainmeter solution
 4. Build PluginWebView only, you don't need to build Rainmeter.
-5. Copy WebView.dll to `%appdata\Rainmeter\Plugins`
+5. Copy WebView.dll to `%APPDATA%\Rainmeter\Plugins`
 
+The plugin reads Rainmeter's internal classes (`Skin`, `Measure`), so build it against the Rainmeter version you run; this fork is verified with 4.5.28.3936. [`.github/workflows/build.yml`](.github/workflows/build.yml) builds x64 and Win32 on every pull request and is the reference for a command-line build (checkout layout, NuGet restore, MSBuild properties).
+
+### Tests
+CI only proves the project compiles and links; a hosted runner cannot load a Rainmeter skin. Behaviour is checked inside Rainmeter with the diagnostic skins in [`tests/diagnostics`](tests/diagnostics/README.md): scenarios for the `RainmeterAPI` bridge, failed lookups, `ScriptFile` mode, and for refreshing and unloading a skin. Every step is written to `Rainmeter.log`, so the last stage before a crash stays on record.
+
+To run them, copy the two skin folders into your Rainmeter `Skins` folder, turn on *Log to file* in Rainmeter's settings, load a skin and press a Start button. The [diagnostics README](tests/diagnostics/README.md) lists the scenarios, the ones that may close Rainmeter, and how to capture a crash dump.

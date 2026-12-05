@@ -7,8 +7,12 @@ Nothing here is installed automatically.
 
 | Folder | Mode | Purpose |
 | --- | --- | --- |
-| `WebViewBridgeDiagnostic/` | page (`URL`) | 34 scenarios against `RainmeterAPI`, measures, meters, lookup failures and reload. |
+| `WebViewBridgeDiagnostic/` | page (`URL`) | 37 scenarios against `RainmeterAPI`, measures, meters, lookup failures and reload. |
 | `WebViewScriptDiagnostic/` | script (`ScriptFile`) | 12 `Update()` result shapes for the script mode. |
+
+![WebViewBridgeDiagnostic](WebViewBridgeDiagnostic/preview.png)
+
+![WebViewScriptDiagnostic](WebViewScriptDiagnostic/preview.png)
 
 Required measures and meters have fixed names (`DiagCalc`, `DiagToggle`, `DiagTime`, `DiagDisabled`, `DiagMeter`).
 The IDL documents `GetNumber`/`GetString`; `GetValue` does not exist.
