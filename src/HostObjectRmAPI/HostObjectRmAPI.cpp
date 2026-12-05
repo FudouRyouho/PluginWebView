@@ -33,7 +33,10 @@ STDMETHODIMP HostObjectRmAPI::GetMeasure(BSTR name, HostObjectMeasure** measureO
     }
     if (target == nullptr) {
         RmLog(LOG_ERROR, L"Cant find measure");
-        measureObj = nullptr;
+        if (measureObj)
+        {
+            *measureObj = nullptr;
+        }
         return S_FALSE;
     }
 
@@ -59,8 +62,11 @@ STDMETHODIMP HostObjectRmAPI::GetMeter(BSTR name, HostObjectMeter** meterObj)
         }
     }
     if (target == nullptr) {
-        RmLog(LOG_ERROR, L"Cant find measure");
-        meterObj = nullptr;
+        RmLog(LOG_ERROR, L"Cant find meter");
+        if (meterObj)
+        {
+            *meterObj = nullptr;
+        }
         return S_FALSE;
     }
 
@@ -76,10 +82,15 @@ STDMETHODIMP HostObjectRmAPI::GetVariable(BSTR stringParameter, BSTR* stringResu
         return RPC_E_DISCONNECTED;
     }
 
-    std::wstring name(stringParameter);
+    if (!stringResult)
+    {
+        return E_POINTER;
+    }
+
+    std::wstring name(stringParameter ? stringParameter : L"");
     name = L"#" + name + L"#";
-    std::wstring value(RmReplaceVariables(rm, name.c_str()));
-    *stringResult = SysAllocString(value.c_str());
+    const WCHAR* replaced = RmReplaceVariables(rm, name.c_str());
+    *stringResult = SysAllocString(replaced ? replaced : L"");
 
     return S_OK;
 }
@@ -91,9 +102,14 @@ STDMETHODIMP HostObjectRmAPI::GetOption(BSTR optionName, BOOL replaceVariables, 
         return RPC_E_DISCONNECTED;
     }
 
-    std::wstring name(optionName);
-    std::wstring value(RmReadString(rm, name.c_str(), nullptr, replaceVariables));
-    *stringResult = SysAllocString(value.c_str());
+    if (!stringResult)
+    {
+        return E_POINTER;
+    }
+
+    std::wstring name(optionName ? optionName : L"");
+    const WCHAR* option = RmReadString(rm, name.c_str(), nullptr, replaceVariables);
+    *stringResult = SysAllocString(option ? option : L"");
 
     return S_OK;
 }
@@ -105,7 +121,7 @@ STDMETHODIMP HostObjectRmAPI::Bang(BSTR stringParameter)
         return RPC_E_DISCONNECTED;
     }
 
-    std::wstring bang(stringParameter);
+    std::wstring bang(stringParameter ? stringParameter : L"");
     RmExecute(RmGetSkin(rm), bang.c_str());
 
     return S_OK;
@@ -114,7 +130,7 @@ STDMETHODIMP HostObjectRmAPI::Bang(BSTR stringParameter)
 
 STDMETHODIMP HostObjectRmAPI::Log(BSTR stringParameter)
 {
-    std::wstring message(stringParameter);
+    std::wstring message(stringParameter ? stringParameter : L"");
     RmLog(LOG_NOTICE, message.c_str());
 
     return S_OK;
