@@ -1,0 +1,114 @@
+name: release
+
+# Builds the release files and, for a version tag, creates a DRAFT release with them so the exact
+# binaries can be tested before they are published. Pull requests that change this file and manual
+# runs are dry runs: the files are only uploaded as a workflow artifact. See docs/releasing.md.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  package:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download the builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+
+      - name: Pack the release files
+        shell: pwsh
+        run: |
+          $rc = Get-Content PluginWebView.rc -Raw
+          $version = [regex]::Match($rc, '#define STRPRODUCTVER "([0-9.]+)"').Groups[1].Value
+          if (-not $version) { throw 'Version not found in PluginWebView.rc' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match the plugin version v$version"
+          }
+          $rainmeter = [regex]::Match((Get-Content .github/workflows/build.yml -Raw), 'RAINMETER_TAG: (v[0-9.]+)').Groups[1].Value
+          if (-not $rainmeter) { throw 'RAINMETER_TAG not found in build.yml' }
+          $name = "PluginWebView_${version}_rm$($rainmeter.TrimStart('v'))"
+
+          New-Item -ItemType Directory -Force dist, stage/x64, stage/x86, symbols/x64, symbols/x86 | Out-Null
+          Copy-Item artifacts/WebView-x64/WebView.dll stage/x64/ -ErrorAction Stop
+          Copy-Item artifacts/WebView-x64/WebView.pdb symbols/x64/ -ErrorAction Stop
+          Copy-Item artifacts/WebView-Win32/WebView.dll stage/x86/ -ErrorAction Stop
+          Copy-Item artifacts/WebView-Win32/WebView.pdb symbols/x86/ -ErrorAction Stop
+
+          @(
+            "Plugin version: $version",
+            "Rainmeter: $rainmeter",
+            "Commit: $env:GITHUB_SHA",
+            "Run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID",
+            "Runner image: $env:ImageVersion",
+            "Packed (UTC): $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm'))"
+          ) | Set-Content stage/BUILD-INFO.txt
+
+          tar -a -c -f "dist/${name}_x64_x86.zip" -C stage x64 x86 BUILD-INFO.txt
+          tar -a -c -f "dist/${name}_symbols.zip" -C symbols x64 x86
+
+          $sums = @()
+          foreach ($f in 'x64/WebView.dll', 'x86/WebView.dll') {
+            $sums += '{0}  {1}' -f (Get-FileHash "stage/$f" -Algorithm SHA256).Hash.ToLower(), $f
+          }
+          foreach ($f in Get-ChildItem dist/*.zip | Sort-Object Name) {
+            $sums += '{0}  {1}' -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(), $f.Name
+          }
+          $sums | Set-Content dist/SHA256SUMS.txt
+
+          Write-Host "Files in dist:"
+          Get-ChildItem dist | Format-Table Name, Length
+          Write-Host "Contents of the DLL zip:"
+          tar -t -f "dist/${name}_x64_x86.zip"
+          Get-Content dist/SHA256SUMS.txt
+          Get-Content stage/BUILD-INFO.txt
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download the release files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-files
+          path: dist
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rainmeter=$(grep -oE 'RAINMETER_TAG: v[0-9.]+' .github/workflows/build.yml | cut -d' ' -f2)
+          cat > notes.md <<EOF
+          Draft created by the release workflow from commit ${GITHUB_SHA}.
+
+          Built against Rainmeter ${rainmeter}. Before publishing: test this draft's own binaries, then replace this text with the release notes described in docs/releasing.md.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
