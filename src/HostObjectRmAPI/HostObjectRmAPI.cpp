@@ -8,8 +8,20 @@ HostObjectRmAPI::HostObjectRmAPI(MeasureWebView* mwv)
 {
 }
 
+void HostObjectRmAPI::Detach()
+{
+    plugin = nullptr;
+    rm = nullptr;
+    skin = nullptr;
+}
+
 STDMETHODIMP HostObjectRmAPI::GetMeasure(BSTR name, HostObjectMeasure** measureObj)
 {
+    if (!plugin || !skin)
+    {
+        return RPC_E_DISCONNECTED;
+    }
+
     Measure* target = nullptr;
     for (auto m : skin->GetMeasures())
     {
@@ -32,6 +44,11 @@ STDMETHODIMP HostObjectRmAPI::GetMeasure(BSTR name, HostObjectMeasure** measureO
 
 STDMETHODIMP HostObjectRmAPI::GetMeter(BSTR name, HostObjectMeter** meterObj)
 {
+    if (!plugin || !skin)
+    {
+        return RPC_E_DISCONNECTED;
+    }
+
     Meter* target = nullptr;
     for (auto m : skin->GetMeters())
     {
@@ -54,6 +71,11 @@ STDMETHODIMP HostObjectRmAPI::GetMeter(BSTR name, HostObjectMeter** meterObj)
 
 STDMETHODIMP HostObjectRmAPI::GetVariable(BSTR stringParameter, BSTR* stringResult)
 {
+    if (!rm)
+    {
+        return RPC_E_DISCONNECTED;
+    }
+
     std::wstring name(stringParameter);
     name = L"#" + name + L"#";
     std::wstring value(RmReplaceVariables(rm, name.c_str()));
@@ -64,6 +86,11 @@ STDMETHODIMP HostObjectRmAPI::GetVariable(BSTR stringParameter, BSTR* stringResu
 
 STDMETHODIMP HostObjectRmAPI::GetOption(BSTR optionName, BOOL replaceVariables, BSTR* stringResult)
 {
+    if (!rm)
+    {
+        return RPC_E_DISCONNECTED;
+    }
+
     std::wstring name(optionName);
     std::wstring value(RmReadString(rm, name.c_str(), nullptr, replaceVariables));
     *stringResult = SysAllocString(value.c_str());
@@ -73,6 +100,11 @@ STDMETHODIMP HostObjectRmAPI::GetOption(BSTR optionName, BOOL replaceVariables, 
 
 STDMETHODIMP HostObjectRmAPI::Bang(BSTR stringParameter)
 {
+    if (!rm)
+    {
+        return RPC_E_DISCONNECTED;
+    }
+
     std::wstring bang(stringParameter);
     RmExecute(RmGetSkin(rm), bang.c_str());
 
@@ -96,7 +128,7 @@ STDMETHODIMP HostObjectRmAPI::GetTypeInfoCount(UINT* pctinfo)
 
 STDMETHODIMP HostObjectRmAPI::GetTypeInfo(UINT iTInfo, LCID lcid, ITypeInfo** ppTInfo)
 {
-    if (0 != iTInfo || !plugin->typeLib)
+    if (0 != iTInfo || !plugin || !plugin->typeLib)
     {
         return TYPE_E_ELEMENTNOTFOUND;
     }
