@@ -1,0 +1,84 @@
+name: build
+
+# Builds the plugin for x64 and Win32 on every pull request and on pushes to main.
+# This only proves the project compiles and links; behaviour is checked by hand with the skins in
+# tests/diagnostics (a hosted runner cannot load a Rainmeter skin).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The plugin includes Rainmeter's internal headers and links its import library, so it only builds
+  # against a Rainmeter source tree. This is the release the plugin is verified against.
+  RAINMETER_TAG: v4.5.28.3936
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, Win32]
+    steps:
+      # The project hard-codes the NuGet package location relative to its own folder
+      # (..\..\Source\Repos\rainmeter\packages), so the checkout layout below matters:
+      #   <workspace>\build\PluginWebView   this repository
+      #   <workspace>\rainmeter              Rainmeter at RAINMETER_TAG (headers and Rainmeter.lib)
+      #   <workspace>\Source\Repos\rainmeter\packages   restored NuGet packages
+      - name: Check out the plugin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: build/PluginWebView
+
+      - name: Check out Rainmeter
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: rainmeter/rainmeter
+          ref: ${{ env.RAINMETER_TAG }}
+          path: rainmeter
+
+      - name: Set up NuGet
+        uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+
+      - name: Restore NuGet packages
+        run: >
+          nuget restore build/PluginWebView/packages.config
+          -PackagesDirectory Source/Repos/rainmeter/packages
+          -Source https://api.nuget.org/v3/index.json
+          -NonInteractive
+
+      - name: Build
+        run: >
+          msbuild build/PluginWebView/PluginWebView.vcxproj
+          "-p:SolutionDir=$env:GITHUB_WORKSPACE\rainmeter\\"
+          -p:Configuration=Release
+          -p:Platform=${{ matrix.platform }}
+          "-p:OutDir=$env:GITHUB_WORKSPACE\out\${{ matrix.platform }}\\"
+          "-p:IntDir=$env:GITHUB_WORKSPACE\out\${{ matrix.platform }}\obj\\"
+          "-p:ForceImportBeforeCppTargets=$env:GITHUB_WORKSPACE\build\PluginWebView\ci\overrides.props"
+          -m -v:minimal
+
+      - name: Checksum
+        run: Get-FileHash out/${{ matrix.platform }}/WebView.dll -Algorithm SHA256 | Format-List
+
+      - name: Upload the build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: WebView-${{ matrix.platform }}
+          path: |
+            out/${{ matrix.platform }}/WebView.dll
+            out/${{ matrix.platform }}/WebView.pdb
+          if-no-files-found: error
+          retention-days: 14
