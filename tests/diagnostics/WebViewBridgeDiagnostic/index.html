@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>WebView bridge diagnostic</title>
+<style>
+*{box-sizing:border-box}
+body{font:13px Consolas,monospace;background:#141414;color:#ddd;margin:0;display:flex;height:100vh}
+#side{width:470px;overflow:auto;padding:8px;border-right:1px solid #444}
+#main{flex:1;display:flex;flex-direction:column;padding:8px;min-width:0}
+h3{margin:12px 0 4px;color:#9cf;font-size:13px}
+.row{display:flex;align-items:center;margin:2px 0}
+button{font:inherit;padding:3px 8px;margin-right:6px;cursor:pointer;background:#2a2a2a;color:#ddd;border:1px solid #555}
+button:hover{background:#3a3a3a}
+button.caution{border-color:#c90}
+button.danger{border-color:#d33;color:#f99}
+button:disabled{opacity:.4;cursor:not-allowed}
+.id{width:34px;color:#888}
+.desc{flex:1;color:#aaa;font-size:12px}
+.st{width:58px;text-align:right;font-weight:bold}
+.ok{color:#6c6}.exc{color:#f66}.run{color:#fc6}.idle{color:#666}
+#bar{margin-bottom:6px}
+label{margin-right:12px}
+#cur{margin:4px 0;color:#fc6}
+#log{flex:1;white-space:pre-wrap;border:1px solid #666;padding:6px;overflow:auto;min-height:0}
+.warn{color:#fc6}
+</style></head><body>
+<div id="side"></div>
+<div id="main">
+  <div class="warn">Nothing runs until you press a Start button. Yellow = writes or edge cases. Red = may close Rainmeter. The red Start button runs the red lookups only; reload and unload scenarios (5.2-5.4) are always run by hand. The last BEFORE line identifies a crash stage; it is also mirrored to Rainmeter.log when mirroring is on.</div>
+  <div id="bar">
+    <label><input type="checkbox" id="allowDanger"> allow red (risky) scenarios</label>
+    <label><input type="checkbox" id="mirror" checked> mirror to Rainmeter log (api.Log)</label>
+    <button id="runGY">Start: green+yellow</button>
+    <button id="runGYR" class="danger">Start: green+yellow+red</button>
+    <button id="clear">Clear</button>
+    <button id="copy">Copy log</button>
+    <button id="pollStart">Start script polling</button>
+    <button id="pollStop">Stop polling</button>
+  </div>
+  <div>Current: <b id="cur">idle</b></div>
+  <div id="log"></div>
+</div>
+<script>
+var api = null, m = null, mt = null, tg = null, dis = null, meter = null, keep = [];
+var logEl = document.getElementById('log'), cur = document.getElementById('cur');
+var n = 0, stat = {};
+
+function ts(){ return new Date().toISOString().slice(11,23); }
+function mirror(msg){
+  if (!api || !document.getElementById('mirror').checked) return;
+  try { api.Log('[diag] ' + msg); } catch (e) { /* mirroring must never break a scenario */ }
+}
+function log(s){
+  n++; var line = n + ' ' + ts() + ' ' + s;
+  logEl.textContent += line + '\n'; logEl.scrollTop = logEl.scrollHeight;
+}
+function describe(v){
+  if (v === null) return 'null';
+  if (v === undefined) return 'undefined';
+  var t = typeof v;
+  if (t === 'object') { try { return 'object ' + JSON.stringify(v); } catch (e) { return 'object (not serializable: ' + e + ')'; } }
+  if (t === 'function') return 'function';
+  return t + ' = ' + JSON.stringify(v);
+}
+function need(v, msg){ if (!v) throw new Error(msg); return v; }
+// Scenarios fetch their own prerequisites so they work after a page reload (each one is independent).
+function ensureApi(){ if (!api) api = window.chrome.webview.hostObjects.sync.RainmeterAPI; return api; }
+function ensureM(){ ensureApi(); if (!m) m = api.GetMeasure('DiagCalc'); return m; }
+function ensureMeter(){ ensureApi(); if (!meter) meter = api.GetMeter('DiagMeter'); return meter; }
+function setStatus(id, cls, text){
+  var el = document.getElementById('st-' + id);
+  if (el) { el.className = 'st ' + cls; el.textContent = text; }
+}
+
+// ---- scenario catalogue ------------------------------------------------------
+// risk: safe | caution | danger. Each fn throws on failure or returns the observed value.
+var S = [
+  {g:'1. Bridge basics'},
+  {id:'1.1', d:'obtain sync RainmeterAPI', fn:function(){ api = window.chrome.webview.hostObjects.sync.RainmeterAPI; return typeof api; }},
+  {id:'1.2', d:'unknown member api.__isFallback (dashboard pattern; exception expected)', fn:function(){ ensureApi(); return api.__isFallback; }},
+  {id:'1.3', d:'api.Log with format characters', risk:'caution', fn:function(){ ensureApi(); api.Log('format chars: %s %d 100% %%'); return 'logged'; }},
+  {id:'1.4', d:'GetVariable: existing, missing, empty name', risk:'caution', fn:function(){ ensureApi(); return {config:api.GetVariable('CURRENTCONFIG'), missing:api.GetVariable('NoSuchVariable'), empty:api.GetVariable('')}; }},
+  {id:'1.5', d:'GetOption: URL, HostObject, missing', fn:function(){ ensureApi(); return {url:api.GetOption('URL', true), host:api.GetOption('HostObject', false), missing:api.GetOption('NoSuchOption', false)}; }},
+  {id:'1.6', d:'Bang [!Log ...]', fn:function(){ ensureApi(); api.Bang('[!Log "diag bang executed"]'); return 'sent'; }},
+
+  {g:'2. Measures (documented getters)'},
+  {id:'2.1', d:'GetMeasure("DiagCalc")', fn:function(){ ensureApi(); m = api.GetMeasure('DiagCalc'); return typeof m; }},
+  {id:'2.2', d:'GetNumber (expect 42)', fn:function(){ ensureM(); return m.GetNumber(); }},
+  {id:'2.3', d:'GetString on numeric measure (empty = null string value)', fn:function(){ ensureM(); return m.GetString(); }},
+  {id:'2.4', d:'lookup is case-insensitive: "diagcalc"', fn:function(){ ensureApi(); return api.GetMeasure('diagcalc').GetNumber(); }},
+  {id:'2.5', d:'GetMeasure("DiagTime") number and string', fn:function(){ ensureApi(); mt = api.GetMeasure('DiagTime'); return {num:mt.GetNumber(), str:mt.GetString()}; }},
+  {id:'2.6', d:'500 repeated GetNumber calls (timing)', fn:function(){ ensureM(); var t=performance.now(), v; for (var i=0;i<500;i++) v = m.GetNumber(); return {last:v, ms:Math.round(performance.now()-t)}; }},
+  {id:'2.7', d:'measure.GetOption: Formula, missing', fn:function(){ ensureM(); return {formula:m.GetOption('Formula', true), missing:m.GetOption('NoSuchOption', false)}; }},
+  {id:'2.8', d:'disabled measure read: DiagDisabled', fn:function(){ ensureApi(); dis = api.GetMeasure('DiagDisabled'); return {num:dis.GetNumber(), str:dis.GetString()}; }},
+  {id:'2.9', d:'properties, IDL spelling: Disabled/Paused/DynamicVariables', fn:function(){ ensureM(); return {Disabled:m.Disabled, Paused:m.Paused, DynamicVariables:m.DynamicVariables}; }},
+  {id:'2.10', d:'properties, README spelling: disabled/paused/dynamicVariables', fn:function(){ ensureM(); return {disabled:m.disabled, paused:m.paused, dynamicVariables:m.dynamicVariables}; }},
+  {id:'2.11', d:'toggle Disabled and Paused on DiagToggle, then restore', risk:'caution', fn:function(){ ensureApi(); tg = api.GetMeasure('DiagToggle'); var r={}; r.before=[tg.Disabled,tg.Paused]; tg.Disabled=true; r.disabled=tg.Disabled; tg.Disabled=false; tg.Paused=true; r.paused=tg.Paused; tg.Paused=false; r.after=[tg.Disabled,tg.Paused,tg.GetNumber()]; return r; }},
+  {id:'2.12', d:'measure.Update() and measure.Command("noop")', risk:'caution', fn:function(){ ensureM(); m.Update(); m.Command('noop'); return 'sent'; }},
+
+  {g:'3. Lookup failures (S_FALSE path, output pointer not written)'},
+  {id:'3.1', d:'GetMeasure("DoesNotExist")', risk:'danger', fn:function(){ ensureApi(); return api.GetMeasure('DoesNotExist'); }},
+  {id:'3.2', d:'GetMeasure with a meter name ("DiagMeter")', risk:'danger', fn:function(){ ensureApi(); return api.GetMeasure('DiagMeter'); }},
+  {id:'3.3', d:'GetMeasure("") empty name', risk:'danger', fn:function(){ ensureApi(); return api.GetMeasure(''); }},
+  {id:'3.4', d:'GetMeasure with a 10,000 character name', risk:'danger', fn:function(){ ensureApi(); return api.GetMeasure(new Array(10001).join('x')); }},
+  {id:'3.5', d:'GetMeter("DoesNotExist")', risk:'danger', fn:function(){ ensureApi(); return api.GetMeter('DoesNotExist'); }},
+  {id:'3.6', d:'GetMeter with a measure name ("DiagCalc")', risk:'danger', fn:function(){ ensureApi(); return api.GetMeter('DiagCalc'); }},
+
+  {g:'4. Meters'},
+  {id:'4.1', d:'GetMeter("DiagMeter")', risk:'caution', fn:function(){ ensureApi(); meter = api.GetMeter('DiagMeter'); return typeof meter; }},
+  {id:'4.2', d:'properties, IDL spelling: Hidden/X/Y/Width/Height/DynamicVariables', fn:function(){ ensureMeter(); return {Hidden:meter.Hidden, X:meter.X, Y:meter.Y, Width:meter.Width, Height:meter.Height, DynamicVariables:meter.DynamicVariables}; }},
+  {id:'4.3', d:'properties, README spelling: hidden/x/y/width/height', fn:function(){ ensureMeter(); return {hidden:meter.hidden, x:meter.x, y:meter.y, width:meter.width, height:meter.height}; }},
+  {id:'4.4', d:'meter.GetOption("Text") and missing', fn:function(){ ensureMeter(); return {text:meter.GetOption('Text', true), missing:meter.GetOption('NoSuchOption', false)}; }},
+  {id:'4.5', d:'toggle Hidden and move X, then restore', risk:'caution', fn:function(){ ensureMeter(); var x=meter.X, h=meter.Hidden; meter.Hidden=true; meter.X=x+5; var r={hidden:meter.Hidden, x:meter.X}; meter.Hidden=h; meter.X=x; r.restored=[meter.Hidden, meter.X]; return r; }},
+  {id:'4.6', d:'meter.Update() (direct internal call, README says it exists)', risk:'caution', fn:function(){ ensureMeter(); meter.Update(); return 'called'; }},
+
+  {g:'5. Lifetime and reload'},
+  {id:'5.1', d:'hold 100 measure proxies and read them all', fn:function(){ ensureApi(); keep = []; for (var i=0;i<100;i++) keep.push(api.GetMeasure('DiagCalc')); var s=0; for (var j=0;j<keep.length;j++) s += keep[j].GetNumber(); return {held:keep.length, sum:s}; }},
+  {id:'5.2', reload:true, d:'refresh skin while 100 measure + 20 meter proxies are alive', risk:'danger', fn:function(){ ensureApi(); keep = []; for (var i=0;i<100;i++) keep.push(api.GetMeasure('DiagCalc')); for (var j=0;j<20;j++) keep.push(api.GetMeter('DiagMeter')); api.Bang('[!Refresh]'); return 'refresh sent'; }},
+  {id:'5.3', reload:true, d:'three consecutive refreshes in one bang', risk:'danger', fn:function(){ ensureApi(); api.Bang('[!Refresh][!Refresh][!Refresh]'); return 'sent'; }},
+  {id:'5.4', reload:true, d:'deactivate skin from the page (reactivate it from Manage)', risk:'danger', fn:function(){ ensureApi(); api.Bang('[!DeactivateConfig]'); return 'sent'; }},
+  {id:'5.5', reload:true, d:'twenty consecutive refreshes in one bang (stress)', risk:'danger', fn:function(){ ensureApi(); var b=''; for (var i=0;i<20;i++) b += '[!Refresh]'; api.Bang(b); return 'sent'; }},
+  {id:'5.6', reload:true, d:'five deactivate/activate cycles in one bang (unloads and reloads the DLL)', risk:'danger', fn:function(){ ensureApi(); var cfg = api.GetVariable('CURRENTCONFIG'), b=''; for (var i=0;i<5;i++) b += '[!DeactivateConfig "' + cfg + '"][!ActivateConfig "' + cfg + '" "WebViewBridgeDiagnostic.ini"]'; api.Bang(b); return 'sent'; }},
+
+  {g:'6. ScriptFile measures (other plugin instances in this skin)'},
+  {id:'6.1', d:'read GetString/GetNumber of ScriptSeq, ScriptSyntax, ScriptNodef, ScriptEmptyFile once', fn:function(){ ensureApi(); return pollOnce(); }}
+];
+
+// ---- runner --------------------------------------------------------------------
+function exec(sc, done){
+  var label = sc.id + ' ' + sc.d;
+  cur.textContent = 'RUNNING: ' + label;
+  setStatus(sc.id, 'run', 'RUN');
+  var before = 'BEFORE ' + label;
+  log(before); mirror(before);
+  // Yield so BEFORE is painted before a possibly fatal synchronous call.
+  setTimeout(function(){
+    var out, cls, txt;
+    try { out = 'OK ' + describe(sc.fn()); cls = 'ok'; txt = 'OK'; }
+    catch (e) { out = 'EXCEPTION ' + (e && e.message ? e.message : e); cls = 'exc'; txt = 'EXC'; }
+    var after = 'AFTER  ' + label + ' -> ' + out;
+    log(after); mirror(after);
+    setStatus(sc.id, cls, txt);
+    stat[sc.id] = txt;
+    cur.textContent = 'done: ' + label;
+    if (done) done(cls === 'ok');
+  }, 250);
+}
+
+// includeRed: also run the red lookup scenarios. Scenarios that reload or unload the skin (reload:true) never run here.
+function runAll(includeRed){
+  var queue = S.filter(function(s){ return s.id && !s.reload && (includeRed || s.risk !== 'danger'); }), i = 0;
+  var head = '--- start: ' + queue.length + ' scenarios' + (includeRed ? ' (green+yellow+red)' : ' (green+yellow)');
+  log(head); mirror(head);
+  (function next(){
+    if (i >= queue.length) { var done = '--- finished: ' + JSON.stringify(stat); log(done); mirror(done); return; }
+    exec(queue[i++], function(){ setTimeout(next, 80); });
+  })();
+}
+
+// ---- UI ------------------------------------------------------------------------
+var side = document.getElementById('side');
+S.forEach(function(sc){
+  if (sc.g) { var h = document.createElement('h3'); h.textContent = sc.g; side.appendChild(h); return; }
+  var row = document.createElement('div'); row.className = 'row';
+  var b = document.createElement('button'); b.textContent = 'Run'; b.className = sc.risk || '';
+  b.onclick = function(){
+    if (sc.risk === 'danger' && !document.getElementById('allowDanger').checked) { log('SKIP ' + sc.id + ': enable "allow red" first'); return; }
+    exec(sc);
+  };
+  var id = document.createElement('span'); id.className = 'id'; id.textContent = sc.id;
+  var d = document.createElement('span'); d.className = 'desc'; d.textContent = sc.d;
+  var st = document.createElement('span'); st.id = 'st-' + sc.id; st.className = 'st idle'; st.textContent = '-';
+  row.appendChild(b); row.appendChild(id); row.appendChild(d); row.appendChild(st); side.appendChild(row);
+});
+document.getElementById('runGY').onclick = function(){ startPoll(); runAll(false); };
+document.getElementById('runGYR').onclick = function(){ startPoll(); runAll(true); };
+document.getElementById('clear').onclick = function(){ logEl.textContent = ''; n = 0; };
+document.getElementById('copy').onclick = function(){
+  var t = logEl.textContent;
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ log('log copied'); }, function(){ log('copy blocked; select the log manually'); });
+  else log('clipboard unavailable; select the log manually');
+};
+// ---- script measure polling ------------------------------------------------
+var SCRIPT_NAMES = ['ScriptSeq','ScriptSyntax','ScriptNodef','ScriptEmptyFile'];
+var scriptM = {}, pollTimer = null, pollTick = 0;
+function pollOnce(){
+  ensureApi(); pollTick++;
+  var out = {};
+  SCRIPT_NAMES.forEach(function(name){
+    var line;
+    try {
+      var mm = scriptM[name] || (scriptM[name] = api.GetMeasure(name));
+      var str = mm.GetString(), num = mm.GetNumber();
+      out[name] = str;
+      line = 'script-poll ' + name + ' tick=' + pollTick + ' string=' + JSON.stringify(str) + ' number=' + num;
+    } catch (e) { line = 'script-poll ' + name + ' tick=' + pollTick + ' EXCEPTION ' + e; }
+    log(line); mirror(line);
+  });
+  return out;
+}
+function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; log('script polling stopped'); mirror('script polling stopped'); } }
+function startPoll(){
+  if (pollTimer) return;
+  var line = 'script polling started'; log(line); mirror(line);
+  pollTimer = setInterval(function(){ var o = pollOnce(); if (pollTick >= 45) stopPoll(); }, 1000);
+}
+document.getElementById('pollStart').onclick = startPoll;
+document.getElementById('pollStop').onclick = stopPoll;
+
+log('page loaded; no API calls made');
+</script></body></html>
