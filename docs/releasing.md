@@ -35,7 +35,7 @@ For version `X.Y.Z` built against Rainmeter `R`:
 ## Making a release
 
 1. Open an issue and a pull request `chore: release X.Y.Z` that bumps the two version fields. CI must pass, including the version check. Merge it.
-2. Tag the merged commit `vX.Y.Z` and push the tag. The release is created as a **draft** with the files above, built from the tagged commit. (The workflow that does this is planned; until it exists, attach the CI artifacts of the tagged commit by hand and apply the same checks.)
+2. Tag the merged commit `vX.Y.Z` and push the tag. The `release` workflow (`.github/workflows/release.yml`) builds x64 and Win32 through the `build` workflow, fails if the tag is not `v` plus the plugin version, packs the files above and creates a **draft** release from the tagged commit. Pull requests that change the workflow and manual runs are dry runs: they pack the files and upload them as a workflow artifact, without creating a release.
 3. Test the draft's own binaries, not a local build, with the checklist below.
 4. Publish the release, then update the README download section with the exact version and file names.
 
