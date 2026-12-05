@@ -102,15 +102,23 @@ void MeasureWebView::Reload()
 bool MeasureWebView::Update()
 {
 	if (view != nullptr && type == SCRIPT) {
+		auto life = token;
 		view->ExecuteScript(
 			L"Update ? Update() : ''",
 			Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-				[this](HRESULT errorCode, LPCWSTR resultObjectAsJson) -> HRESULT {
+				[this, life](HRESULT errorCode, LPCWSTR resultObjectAsJson) -> HRESULT {
+					if (!life->alive) {
+						return S_OK;
+					}
+					if (FAILED(errorCode) || resultObjectAsJson == nullptr) {
+						scriptOut.clear();
+						return S_OK;
+					}
 					scriptOut = std::wstring(resultObjectAsJson);
-					// Trim double quotes
-					if (scriptOut.front() == '"') {	
-						scriptOut.erase(0, 1);
+					// Trim the enclosing double quotes (the result is JSON text; escapes are not decoded)
+					if (scriptOut.size() >= 2 && scriptOut.front() == L'"' && scriptOut.back() == L'"') {
 						scriptOut.erase(scriptOut.size() - 1);
+						scriptOut.erase(0, 1);
 					}
 					return S_OK;
 				}

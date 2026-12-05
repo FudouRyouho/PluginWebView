@@ -23,16 +23,25 @@ HostObjectMeasure::HostObjectMeasure(MeasureWebView* mwv, Measure* measure)
 
 STDMETHODIMP HostObjectMeasure::GetString(BSTR* result)
 {
-    const WCHAR* stringValue = measure->GetStringValue();
-    if (stringValue)
+    if (!result)
     {
-        *result = SysAllocString(stringValue);
+        return E_POINTER;
     }
+
+    // Numeric measures have no string value (GetStringValue returns null): answer with an empty
+    // string so the caller always receives a defined result.
+    const WCHAR* stringValue = measure->GetStringValue();
+    *result = SysAllocString(stringValue ? stringValue : L"");
     return S_OK;
 }
 
 STDMETHODIMP HostObjectMeasure::GetNumber(double* result)
 {
+    if (!result)
+    {
+        return E_POINTER;
+    }
+
     *result = measure->GetValue();
     return S_OK;
 }
