@@ -1,0 +1,10 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- CI only. Rainmeter 4.5.28.3936's internal headers (for example Common/StringUtil.h) are not clean
+       under conformance mode on current MSVC toolsets, and the project enables it. Imported before the
+       C++ targets, so this overrides the project's ClCompile setting for the CI build only. -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <ConformanceMode>false</ConformanceMode>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>
