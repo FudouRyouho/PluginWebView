@@ -16,6 +16,9 @@ class HostObjectRmAPI : public Microsoft::WRL::RuntimeClass<
 public:
     HostObjectRmAPI(MeasureWebView* mwv);
 
+    // Called when the plugin instance is torn down: later calls fail instead of using freed state.
+    void Detach();
+
     // Methods
     STDMETHODIMP GetMeasure(BSTR name, HostObjectMeasure** measureObj) override;
     STDMETHODIMP GetMeter(BSTR name, HostObjectMeter** meterObj) override;

@@ -43,8 +43,37 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 	return TRUE;
 }
 
+void MeasureWebView::Teardown()
+{
+	// Pending environment, controller and script callbacks of this generation become no-ops.
+	token->alive = false;
+
+	if (hostObject)
+	{
+		hostObject->Detach();
+	}
+	if (view)
+	{
+		view->RemoveHostObjectFromScript(L"RainmeterAPI");
+	}
+	if (controller)
+	{
+		// Destroys the WebView child window while this DLL is still loaded.
+		controller->Close();
+	}
+
+	hostObject.reset();
+	view.reset();
+	controller.reset();
+}
+
 void MeasureWebView::Reload()
 {
+	// Reload runs again whenever options are re-read: close the previous WebView and start a new
+	// generation so callbacks created for the old one cannot reach this instance.
+	Teardown();
+	token = std::make_shared<LifeToken>();
+
 	typeLib = g_typeLib;
 	skin = RmGetSkin(rm);
 	hwnd = RmGetSkinWindow(rm);
@@ -95,36 +124,65 @@ bool MeasureWebView::Update()
 
 HRESULT MeasureWebView::CreateEnvironmentHandler(HRESULT result, ICoreWebView2Environment* env)
 {
-	env->CreateCoreWebView2Controller(
+	if (FAILED(result) || env == nullptr)
+	{
+		RmLog(LOG_ERROR, L"WebView2 environment creation failed");
+		return S_FALSE;
+	}
+
+	auto life = token;
+	HRESULT hr = env->CreateCoreWebView2Controller(
 		hwnd,
 		Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-			this,
-			&MeasureWebView::CreateControllerHandler
+			[this, life](HRESULT controllerResult, ICoreWebView2Controller* ctl) -> HRESULT
+			{
+				if (!life->alive)
+				{
+					// The skin was refreshed or unloaded while the controller was being created.
+					if (ctl != nullptr)
+					{
+						ctl->Close();
+					}
+					return S_OK;
+				}
+				return CreateControllerHandler(controllerResult, ctl);
+			}
 		).Get()
 	);
 
+	if (FAILED(hr))
+	{
+		RmLog(LOG_ERROR, L"WebView2 controller creation could not start");
+	}
 	return S_OK;
 }
 
 HRESULT MeasureWebView::CreateControllerHandler(HRESULT result, ICoreWebView2Controller* ctl)
 {
-	if (ctl != nullptr)
+	if (FAILED(result) || ctl == nullptr)
 	{
-		controller = ctl;
-		controller->get_CoreWebView2(&view);
+		RmLog(LOG_ERROR, L"WebView2 controller creation failed");
+		return S_FALSE;
 	}
-	else
+
+	controller = ctl;
+	if (FAILED(controller->get_CoreWebView2(&view)) || !view)
 	{
+		RmLog(LOG_ERROR, L"WebView2 core object is not available");
+		controller->Close();
+		controller.reset();
 		return S_FALSE;
 	}
 
 	// Settings for the webview
-	ICoreWebView2Settings* settings;
-	view->get_Settings(&settings);
-	settings->put_IsScriptEnabled(TRUE);
-	settings->put_AreDefaultScriptDialogsEnabled(TRUE);
-	settings->put_IsWebMessageEnabled(TRUE);
-	settings->put_AreHostObjectsAllowed(TRUE);
+	wil::com_ptr<ICoreWebView2Settings> settings;
+	if (SUCCEEDED(view->get_Settings(&settings)) && settings)
+	{
+		settings->put_IsScriptEnabled(TRUE);
+		settings->put_AreDefaultScriptDialogsEnabled(TRUE);
+		settings->put_IsWebMessageEnabled(TRUE);
+		settings->put_AreHostObjectsAllowed(TRUE);
+	}
 
 	if (type == WEBPAGE)
 	{
@@ -144,9 +202,12 @@ HRESULT MeasureWebView::CreateControllerHandler(HRESULT result, ICoreWebView2Con
 		controller->put_Bounds(bounds);
 
 		// Transparent background
-		auto controller2 = controller.query<ICoreWebView2Controller2>();
+		auto controller2 = controller.try_query<ICoreWebView2Controller2>();
 		COREWEBVIEW2_COLOR m_webViewColor = { 0, 0, 0, 0 };
-		controller2->put_DefaultBackgroundColor(m_webViewColor);
+		if (controller2)
+		{
+			controller2->put_DefaultBackgroundColor(m_webViewColor);
+		}
 
 		RmLog(LOG_DEBUG, L"Navigate to:");
 		RmLog(LOG_DEBUG, url.c_str());
@@ -213,13 +274,26 @@ PLUGIN_EXPORT void Reload(void* data, void* rm, double* maxValue)
 	MeasureWebView* measure = (MeasureWebView*)data;
 	measure->Reload();
 
-	// Initiate WebView2
-	CreateCoreWebView2EnvironmentWithOptions(nullptr, userFolder, nullptr,
+	// Initiate WebView2. The callback holds the generation token, not just the pointer: Finalize
+	// may delete the instance before WebView2 reports back.
+	auto life = measure->token;
+	HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, userFolder, nullptr,
 		Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
-			measure,
-			&MeasureWebView::CreateEnvironmentHandler
+			[measure, life](HRESULT result, ICoreWebView2Environment* env) -> HRESULT
+			{
+				if (!life->alive)
+				{
+					return S_OK;
+				}
+				return measure->CreateEnvironmentHandler(result, env);
+			}
 		).Get()
 	);
+
+	if (FAILED(hr))
+	{
+		RmLog(LOG_ERROR, L"WebView2 environment creation could not start");
+	}
 }
 
 PLUGIN_EXPORT double Update(void* data)
@@ -240,5 +314,7 @@ PLUGIN_EXPORT LPCWSTR GetString(void* data)
 PLUGIN_EXPORT void Finalize(void* data)
 {
 	MeasureWebView* measure = (MeasureWebView*)data;
+	// Close the WebView and invalidate pending callbacks before the instance and this DLL go away.
+	measure->Teardown();
 	delete measure;
 }
