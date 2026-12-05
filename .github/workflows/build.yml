@@ -70,6 +70,24 @@ jobs:
           "-p:ForceImportBeforeCppTargets=$env:GITHUB_WORKSPACE\build\PluginWebView\ci\overrides.props"
           -m -v:minimal
 
+      - name: Check the version resource
+        shell: pwsh
+        run: |
+          $rc = Get-Content build/PluginWebView/PluginWebView.rc -Raw
+          $version = [regex]::Match($rc, '#define STRPRODUCTVER "([0-9.]+)"').Groups[1].Value
+          $numeric = [regex]::Match($rc, 'FILEVERSION ([0-9]+),([0-9]+),([0-9]+),([0-9]+)')
+          if (-not $version -or -not $numeric.Success) { throw 'Version not found in PluginWebView.rc' }
+          $fromNumeric = '{0}.{1}.{2}' -f $numeric.Groups[1].Value, $numeric.Groups[2].Value, $numeric.Groups[3].Value
+          if ($fromNumeric -ne $version -or $numeric.Groups[4].Value -ne '0') {
+            throw "FILEVERSION ($($numeric.Value)) and STRPRODUCTVER ($version) disagree"
+          }
+          $bits = if ('${{ matrix.platform }}' -eq 'x64') { '64-bit' } else { '32-bit' }
+          $info = (Get-Item out/${{ matrix.platform }}/WebView.dll).VersionInfo
+          $expectedProduct = "WebView Plugin $version ($bits)"
+          Write-Host "FileVersion=$($info.FileVersion) ProductVersion=$($info.ProductVersion)"
+          if ($info.FileVersion -ne $version) { throw "FileVersion is $($info.FileVersion), expected $version" }
+          if ($info.ProductVersion -ne $expectedProduct) { throw "ProductVersion is '$($info.ProductVersion)', expected '$expectedProduct'" }
+
       - name: Checksum
         run: Get-FileHash out/${{ matrix.platform }}/WebView.dll -Algorithm SHA256 | Format-List
 
