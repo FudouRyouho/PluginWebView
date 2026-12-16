@@ -1,4 +1,6 @@
-> **Maintained fork.** This is a continuation of [khanhas/PluginWebView](https://github.com/khanhas/PluginWebView) by khanhas, which has had no commits since December 2021. The plugin and its design are the original author's work; this fork keeps the GPL-3.0 license and the original copyright. Bug reports and questions about this fork go to its [issues](https://github.com/FudouRyouho/PluginWebView/issues).
+> **Retired fork.** No further maintenance, fixes, features, releases, or support are promised. This fork continues the original work of [khanhas/PluginWebView](https://github.com/khanhas/PluginWebView) by khanhas and retains its GPL-3.0 license and original copyright.
+>
+> For migration, we recommend [NSTechBytes/WebView2 v1.0.0](https://github.com/NSTechBytes/WebView2/releases/tag/v1.0.0) as an alternative. It is not a drop-in replacement: the legacy `GetMeasure` API differs. The owner confirmed the installed dashboard works with this version on Rainmeter 4.5.28.3936; its viewport was measured at 680x720 via Win32. The dashboard migration was merged in [PR #12](https://github.com/FudouRyouho/rainmeter-dashboard/pull/12). This local verification does not guarantee compatibility with every skin or hardware configuration.
 
 # PluginWebView
 Plugin to take advantage of [Microsoft Edge WebView2](https://docs.microsoft.com/en-us/microsoft-edge/webview2/) to display web content on a skin.
@@ -17,13 +19,17 @@ All of these widgets are downloaded from the internet, I will credit their autho
 
 ![pic1](./demo/pic1.png)
 
-## Download
-- Download `PluginWebView_<version>_rm<Rainmeter>_x64_x86.zip` from the [latest release](https://github.com/FudouRyouho/PluginWebView/releases/latest) of this fork and copy `x64/WebView.dll` (or `x86/WebView.dll` for 32-bit Rainmeter) to `%APPDATA%\Rainmeter\Plugins`. The file name carries the Rainmeter version the DLL was built against. The plugin reads Rainmeter's internal classes, so use the build that matches your Rainmeter, or build it yourself (see [Development](#development)).
+## Historical download instructions
+
+These instructions describe existing releases, not a promise of further releases or support.
+- Download `PluginWebView_<version>_rm<Rainmeter>_x64_x86.zip` from the [latest release](https://github.com/FudouRyouho/PluginWebView/releases/latest) of this fork and copy `x64/WebView.dll` (or `x86/WebView.dll` for 32-bit Rainmeter) to `%APPDATA%\Rainmeter\Plugins`. The file name carries the Rainmeter version the DLL was built against. The plugin reads Rainmeter's internal classes, so use the build that matches your Rainmeter, or build it yourself (see [Historical development and diagnostics](#historical-development-and-diagnostics)).
 - Check the files against `SHA256SUMS.txt` from the same release. The DLLs are not code-signed.
 - The Example Skins package in the original project's [v0.1.0 release](https://github.com/khanhas/PluginWebView/releases/tag/v0.1.0) installs the example skins together with the original plugin DLL, which crashes in the situations described in the [issues](https://github.com/FudouRyouho/PluginWebView/issues/2). Install it for the skins, then replace its `WebView.dll` with the one from this fork's release.
 - In first plugin load, it will prompt you to download and install WebView2 runtime if your Windows hasn't had it already. Click OK will open download link directly.
 
-## Documentation
+## Historical API documentation
+
+The following describes this retired plugin, not the migration target.
 Methods and properties of JavaScript object that are binded directly to their native objects
 ### `RainmeterAPI`
 | Type | Name | Param | Return | Description |
@@ -68,7 +74,9 @@ MeterObject returned from a `Rainmeter.GetMeter` call has these following method
 ![demo2](./demo/pic2.png)
 
 
-## Development
+## Historical development and diagnostics
+
+The following build and diagnostic procedures are retained for reference; they do not promise continued maintenance or support.
 1. Clone the Rainmeter repo at the release this plugin is verified against, and this repo
 ```bash
 git clone --branch v4.5.28.3936 https://github.com/rainmeter/rainmeter
@@ -79,7 +87,7 @@ git clone https://github.com/FudouRyouho/PluginWebView
 4. Build PluginWebView only, you don't need to build Rainmeter.
 5. Copy WebView.dll to `%APPDATA%\Rainmeter\Plugins`
 
-The plugin reads Rainmeter's internal classes (`Skin`, `Measure`), so build it against the Rainmeter version you run; this fork is verified with 4.5.28.3936. [`.github/workflows/build.yml`](.github/workflows/build.yml) builds x64 and Win32 on every pull request and is the reference for a command-line build (checkout layout, NuGet restore, MSBuild properties).
+The plugin reads Rainmeter's internal classes (`Skin`, `Measure`), so build it against the Rainmeter version you run; this fork is verified with 4.5.28.3936. [`.github/workflows/build.yml`](.github/workflows/build.yml) historically built x64 and Win32 on pull requests and is the reference for a command-line build (checkout layout, NuGet restore, MSBuild properties).
 
 ### Tests
 CI only proves the project compiles and links; a hosted runner cannot load a Rainmeter skin. Behaviour is checked inside Rainmeter with the diagnostic skins in [`tests/diagnostics`](tests/diagnostics/README.md): scenarios for the `RainmeterAPI` bridge, failed lookups, `ScriptFile` mode, and for refreshing and unloading a skin. Every step is written to `Rainmeter.log`, so the last stage before a crash stays on record.
