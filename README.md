@@ -1,6 +1,6 @@
 > **Retired fork.** No further maintenance, fixes, features, releases, or support are promised. This fork continues the original work of [khanhas/PluginWebView](https://github.com/khanhas/PluginWebView) by khanhas and retains its GPL-3.0 license and original copyright.
 >
-> For migration, we recommend [NSTechBytes/WebView2 v1.0.0](https://github.com/NSTechBytes/WebView2/tree/v1.0.0) as an alternative. It is not a drop-in replacement: the legacy `GetMeasure` API differs. Migration and native dashboard testing remain pending; compatibility with the dashboard has not been validated.
+> For migration, we recommend [NSTechBytes/WebView2 v1.0.0](https://github.com/NSTechBytes/WebView2/releases/tag/v1.0.0) as an alternative. It is not a drop-in replacement: the legacy `GetMeasure` API differs. The owner confirmed the installed dashboard works with this version on Rainmeter 4.5.28.3936; its viewport was measured at 680x720 via Win32. The [dashboard migration PR](https://github.com/FudouRyouho/rainmeter-dashboard/pull/12) is open, not merged. This local verification does not guarantee compatibility with every skin or hardware configuration.
 
 # PluginWebView
 Plugin to take advantage of [Microsoft Edge WebView2](https://docs.microsoft.com/en-us/microsoft-edge/webview2/) to display web content on a skin.
@@ -76,7 +76,7 @@ MeterObject returned from a `Rainmeter.GetMeter` call has these following method
 
 ## Historical development and diagnostics
 
-The following build and diagnostic procedures are retained for reference; maintenance and native validation of the migration are not promised by these instructions.
+The following build and diagnostic procedures are retained for reference; they do not promise continued maintenance or support.
 1. Clone the Rainmeter repo at the release this plugin is verified against, and this repo
 ```bash
 git clone --branch v4.5.28.3936 https://github.com/rainmeter/rainmeter
