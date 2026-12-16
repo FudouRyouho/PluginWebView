@@ -11,7 +11,7 @@ Short rules for people and coding agents. Details live in `docs/`:
 
 A retired fork of [khanhas/PluginWebView](https://github.com/khanhas/PluginWebView): a Rainmeter plugin that hosts WebView2 and exposes `RainmeterAPI` to JavaScript. GPL-3.0, original copyright kept. No further maintenance, fixes, features, releases, or support are promised.
 
-For migration, recommend [NSTechBytes/WebView2 v1.0.0](https://github.com/NSTechBytes/WebView2/releases/tag/v1.0.0), not as a drop-in replacement: the legacy `GetMeasure` API differs. The owner confirmed the installed dashboard works on Rainmeter 4.5.28.3936 with this version; Win32 measured its viewport at 680x720. The [migration PR](https://github.com/FudouRyouho/rainmeter-dashboard/pull/12) is open, not merged. This local result does not guarantee compatibility with every skin or hardware configuration.
+For migration, recommend [NSTechBytes/WebView2 v1.0.0](https://github.com/NSTechBytes/WebView2/releases/tag/v1.0.0), not as a drop-in replacement: the legacy `GetMeasure` API differs. The owner confirmed the installed dashboard works on Rainmeter 4.5.28.3936 with this version; Win32 measured its viewport at 680x720. The migration was merged in [PR #12](https://github.com/FudouRyouho/rainmeter-dashboard/pull/12). This local result does not guarantee compatibility with every skin or hardware configuration.
 
 ## Historical build and test reference
 
