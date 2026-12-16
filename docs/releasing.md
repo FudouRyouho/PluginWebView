@@ -1,6 +1,6 @@
-# Releasing
+# Historical release procedures
 
-How versions are numbered, how release files are named, and how a release is made and checked.
+This fork is retired. No further maintenance, fixes, features, releases, or support are promised, and no releases are planned. The procedures below are retained as historical reference, not instructions to publish a new release.
 
 ## Version numbers
 
